@@ -255,7 +255,11 @@ export type DividerProps = {
   className?: string;
 };
 
-/** 分隔线 */
+/**
+ * 分隔线。
+ * 保持自绘：它带 16px 的上下留白（页面里用来分隔工具栏与内容区），
+ * 官方 Divider 只有 1px 高的线，替换会改变行间距。
+ */
 export function Divider({ width = CONTENT_W, style, className }: DividerProps) {
   const { palette } = useMd3e();
   return (

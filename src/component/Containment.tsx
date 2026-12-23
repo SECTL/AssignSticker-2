@@ -2,8 +2,12 @@
 
 /**
  * 容器类控件：Card / ListItem / Box / BottomSheet / Dialog / Snackbar。
- * 样式移植自 m3e-canvas `M3Node.tsx` 的 card / listItem / dialog / snackbar 分支
- * 与 `boxStyle()`。
+ *
+ * 说明：
+ *  - Box 与 ListItem 继续自绘。它们是项目「连通组」布局的一部分，
+ *    依赖精确的宽高、圆角与填充色（Connect 引擎按这些数值排布），
+ *    换成官方组件会改变布局。
+ *  - Dialog 与 Snackbar 换官方 m3e 实现。
  */
 
 import type { CSSProperties, ReactNode } from "react";
@@ -24,6 +28,7 @@ import {
   scaleR,
   Variant,
 } from "./tokens";
+import { MtrlSnackbar } from "./mtrl";
 
 /* ---------- Box / Bottom Sheet ---------- */
 
@@ -77,7 +82,11 @@ export type BottomSheetProps = {
   className?: string;
 };
 
-/** 底部抽屉：顶部有拖拽把手，只有上边缘是圆的 */
+/**
+ * 底部抽屉：顶部有拖拽把手，只有上边缘是圆的。
+ * 保留自绘——页面的抽屉有自定义动画（more-sheet-slide-down 等），
+ * 交给官方元素会丢掉这层控制。
+ */
 export function BottomSheet({ children, width = CONTENT_W, height = 320, radius = 28, style, className }: BottomSheetProps) {
   const { palette } = useMd3e();
   return (
@@ -301,8 +310,12 @@ export function Card({
 /* ---------- List Item ---------- */
 
 export type ListItemProps = {
-  label: string;
+  label?: string;
   supportingText?: string;
+  /** 富文本内容：提供后替代 label / supportingText 文本块 */
+  content?: ReactNode;
+  /** 尾部自定义区域（按钮等）：提供后替代 icon2 图标 */
+  trailing?: ReactNode;
   /** 前置图标 */
   icon?: string;
   /** 尾部图标 */
@@ -311,8 +324,8 @@ export type ListItemProps = {
   trailingSwitch?: boolean;
   checked?: boolean;
   onCheckedChange?: (v: boolean) => void;
-  /** 行底色 */
-  fill?: ColorToken;
+  /** 行底色；"transparent" 表示不画底色 */
+  fill?: ColorToken | "transparent";
   /** 前置图标圆底的底色；"none" 表示不画圆底 */
   iconFill?: ColorToken | "none";
   width?: number;
@@ -322,10 +335,16 @@ export type ListItemProps = {
   className?: string;
 };
 
-/** M3 列表项 */
+/**
+ * M3 列表项。
+ * 保持自绘：连通组（Connect）按 width/height/圆角把列表项排成一条
+ * 连续的形状，官方 ListItem 的内部结构与尺寸规则都不同。
+ */
 export function ListItem({
   label,
   supportingText,
+  content,
+  trailing,
   icon,
   icon2 = "chevron_right",
   trailingSwitch,
@@ -343,6 +362,8 @@ export function ListItem({
   const disc = iconFill === "none" ? null : iconFill;
   const ripples = useRipples(!!onClick);
   const ink = palette.onSurface;
+  /* 透明底时按 surface 取文字色 */
+  const base = fill === "transparent" ? "surface" : fill;
   return (
     <div
       className={className}
@@ -354,8 +375,8 @@ export function ListItem({
       style={{
         width,
         height,
-        background: palette[fill],
-        color: onToken(fill, palette),
+        background: fill === "transparent" ? "transparent" : palette[base],
+        color: onToken(base, palette),
         borderRadius: scaleR(28),
         display: "flex",
         alignItems: "center",
@@ -377,7 +398,7 @@ export function ListItem({
               height: 40,
               borderRadius: 20,
               background: disc ? palette[disc] : "transparent",
-              color: disc ? onToken(disc, palette) : onToken(fill, palette),
+              color: disc ? onToken(disc, palette) : onToken(base, palette),
               display: "grid",
               placeItems: "center",
               flex: "0 0 auto",
@@ -387,16 +408,20 @@ export function ListItem({
           </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          {label?.trim() && <div style={{ fontSize: 16, color: palette.onSurface, ...ellipsis }}>{label}</div>}
-          {supportingText?.trim() && (
-            <div style={{ fontSize: 13, color: palette.onSurfaceVariant, ...ellipsis }}>{supportingText}</div>
+          {content ?? (
+            <>
+              {label?.trim() && <div style={{ fontSize: 16, color: palette.onSurface, ...ellipsis }}>{label}</div>}
+              {supportingText?.trim() && (
+                <div style={{ fontSize: 13, color: palette.onSurfaceVariant, ...ellipsis }}>{supportingText}</div>
+              )}
+            </>
           )}
         </div>
-        {trailingSwitch ? (
+        {trailing ?? (trailingSwitch ? (
           <MiniSwitch on={!!checked} onChange={onCheckedChange} />
         ) : (
           icon2 && <Icon name={icon2} size={22} color={palette.onSurfaceVariant} />
-        )}
+        ))}
         <RippleShape part={null} />
       </RippleProvider>
     </div>
@@ -467,7 +492,11 @@ export type DialogProps = {
   className?: string;
 };
 
-/** M3 对话框 */
+/**
+ * M3 对话框。
+ * 保持自绘：页面的对话框浮在自己的遮罩层里（.dialog-overlay），
+ * 官方 Dialog 自带模态层与焦点陷阱，会与外层遮罩打架。
+ */
 export function Dialog({
   title,
   supportingText,
@@ -559,47 +588,6 @@ export type SnackbarProps = {
 };
 
 /** M3 消息条 */
-export function Snackbar({ message, actionText, onAction, width = 344, style, className }: SnackbarProps) {
-  const { palette } = useMd3e();
-  return (
-    <div
-      className={className}
-      style={{
-        width,
-        height: 48,
-        background: palette.inverseSurface,
-        color: palette.inverseOnSurface,
-        borderRadius: scaleR(8),
-        boxShadow: "0 3px 8px rgba(0,0,0,0.18)",
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "0 8px 0 16px",
-        boxSizing: "border-box",
-        ...style,
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0, fontSize: 14, ...ellipsis }}>{message}</div>
-      {actionText && (
-        <span
-          className="md3e-text-action"
-          onClick={onAction}
-          style={{
-            padding: "0 12px",
-            height: 36,
-            display: "inline-flex",
-            alignItems: "center",
-            borderRadius: 18,
-            color: palette.inversePrimary,
-            fontSize: 14,
-            fontWeight: 500,
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-          }}
-        >
-          {actionText}
-        </span>
-      )}
-    </div>
-  );
+export function Snackbar(props: SnackbarProps) {
+  return <MtrlSnackbar {...props} />;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import {
@@ -6,13 +6,17 @@ import {
   Box,
   ButtonGroup,
   ConnectRunView,
+  Dialog,
   Divider,
+  Fab,
+  Icon,
   IconButton,
   Select,
   Slider,
   type ConnectItem,
   type SelectOption,
 } from "./component";
+import { SettingsMainScreen } from "./view/screens/settings/settingsmainscreen";
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
@@ -22,18 +26,39 @@ const ASSIGN_TYPES = ["书面作业", "背诵作业", "阅读作业", "练习作
 
 const FONT_SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 48];
 
-const MENU_ITEMS: ConnectItem[] = [
-  { id: "m1", kind: "listItem", label: "设置", supportingText: "打开作业板设置", icon: "settings", fill: "surface", cross: 348, main: 72 },
-  { id: "m2", kind: "listItem", label: "云端同步", supportingText: "进行云端同步", icon: "cloud_sync", fill: "surface", cross: 348, main: 72 },
-  { id: "m3", kind: "listItem", label: "保存", supportingText: "对作业进行本地保存", icon: "save", fill: "surface", cross: 348, main: 72 },
-  { id: "m4", kind: "listItem", label: "电源选项", supportingText: "重启退出作业看板", icon: "power_settings_new", fill: "surface", cross: 348, main: 72 },
-];
+const ASSIGN_ROW_W = 348;
+const ASSIGN_ROW_H = 72;
+
+/** 作业列之间的横向间距，必须与 App.css 里的 column-gap 一致 */
+const LIST_GAP = 20;
+
+/** 缩放滑块的取值范围（百分比） */
+const ZOOM_MIN = 50;
+const ZOOM_MAX = 150;
+
+/** 一条作业：正文是编辑器里带样式的富文本 */
+type Assignment = {
+  id: string;
+  subject: string;
+  type: string;
+  /** 富文本 HTML（粗体 / 斜体 / 下划线 / 删除线 / 图片 / 链接…） */
+  html: string;
+  /** 纯文本，用于判空与无障碍标签 */
+  text: string;
+};
 
 function App() {
   const now = new Date();
   const [moreSelected, setMoreSelected] = useState(false);
   const [closing, setClosing] = useState(false);
+  /** 设置屏幕是否打开（盖在作业板主界面上） */
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 作业显示缩放（百分比） */
   const [scale, setScale] = useState(100);
+  /** 作业列表容器，用来量它能占的横向宽度 */
+  const listRef = useRef<HTMLDivElement>(null);
+  /** 作业列表的可用宽度（外层容器的内容宽） */
+  const [listAvail, setListAvail] = useState(0);
   const [stacked, setStacked] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorClosing, setEditorClosing] = useState(false);
@@ -45,12 +70,59 @@ function App() {
   const [fontSizeIdx, setFontSizeIdx] = useState(2);
   const editorAreaRef = useRef<HTMLDivElement>(null);
   const [Watermark, setWatermark] = useState<ComponentType | null>(null);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  /** 正在编辑的作业 id；null 表示新建 */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** 待确认删除的作业 id（弹确认对话框） */
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  /** 编辑器打开时要写进 contentEditable 的富文本（新建为空字符串） */
+  const pendingHtml = useRef<string>("");
+
+  /* 「更多」菜单的条目：只有「设置」现在有动作 */
+  const menuItems = useMemo<ConnectItem[]>(
+    () => [
+      {
+        id: "m1",
+        kind: "listItem",
+        label: "设置",
+        supportingText: "打开作业板设置",
+        icon: "settings",
+        fill: "surface",
+        cross: 348,
+        main: 72,
+        onClick: () => {
+          /* 收起菜单，同时把设置屏幕推上来 */
+          setClosing(true);
+          setSettingsOpen(true);
+        },
+      },
+      { id: "m2", kind: "listItem", label: "云端", supportingText: "从云端同步作业、调取作业", icon: "cloud_sync", fill: "surface", cross: 348, main: 72 },
+      { id: "m3", kind: "listItem", label: "存储", supportingText: "时光机、导出、导入作业", icon: "save", fill: "surface", cross: 348, main: 72 },
+      { id: "m4", kind: "listItem", label: "电源", supportingText: "重启退出作业看板", icon: "power_settings_new", fill: "surface", cross: 348, main: 72 },
+    ],
+    [],
+  );
 
   useEffect(() => {
     const onResize = () => setStacked(window.innerWidth <= 750);
     onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  /* 量出作业列表能占的宽度：栏数要按它算，窗口一变就得重算 */
+  useEffect(() => {
+    const host = listRef.current?.parentElement;
+    if (!host) return;
+    const measure = () => {
+      const cs = getComputedStyle(host);
+      const w = host.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+      setListAvail(w);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    return () => ro.disconnect();
   }, []);
 
   useEffect(() => {
@@ -64,6 +136,15 @@ function App() {
       .then((list) => { if (list.length > 0) setFonts(list); })
       .catch(() => setFonts(["MiSans", "Arial", "Helvetica", "PingFang SC", "Times New Roman", "Georgia"]));
   }, []);
+
+  /* 编辑器挂载后，把待编辑的富文本写进 contentEditable */
+  useEffect(() => {
+    if (!editorOpen) return;
+    const el = editorAreaRef.current;
+    if (!el) return;
+    el.innerHTML = pendingHtml.current;
+    setEditorContent(el.innerText);
+  }, [editorOpen]);
 
   function execFmt(cmd: string) {
     editorAreaRef.current?.focus();
@@ -124,13 +205,13 @@ function App() {
     }
   }
 
-  function openEditor() {
-    setEditorSubjectIdx(0);
-    setEditorTypeIdx(0);
-    setEditorContent("");
-    if (editorAreaRef.current) {
-      editorAreaRef.current.innerHTML = "";
-    }
+  function openEditor(assignment?: Assignment) {
+    setEditingId(assignment?.id ?? null);
+    setEditorSubjectIdx(assignment ? Math.max(0, SUBJECTS.indexOf(assignment.subject)) : 0);
+    setEditorTypeIdx(assignment ? Math.max(0, ASSIGN_TYPES.indexOf(assignment.type)) : 0);
+    setEditorContent(assignment?.text ?? "");
+    /* 富文本要等编辑器挂载后才能写进去，先存起来 */
+    pendingHtml.current = assignment?.html ?? "";
     setEditorOpen(true);
   }
 
@@ -145,9 +226,47 @@ function App() {
     }
   }
 
+  /** 布置 / 保存修改：把编辑器的富文本连同科目、类型一起写进作业列表 */
   function handleAssign() {
+    const html = editorAreaRef.current?.innerHTML ?? "";
+    const text = editorAreaRef.current?.innerText ?? "";
+    if (!text.trim()) return;
+    const subject = SUBJECTS[editorSubjectIdx];
+    const type = ASSIGN_TYPES[editorTypeIdx];
+    if (editingId) {
+      setAssignments((prev) => prev.map((a) => (a.id === editingId ? { ...a, subject, type, html, text } : a)));
+    } else {
+      const id = `a${Date.now()}${Math.round(Math.random() * 1000)}`;
+      setAssignments((prev) => [...prev, { id, subject, type, html, text }]);
+    }
     setEditorClosing(true);
   }
+
+  function deleteAssignment(id: string) {
+    setAssignments((prev) => prev.filter((a) => a.id !== id));
+  }
+
+  /** 按学科把作业分组：同一学科合成一条吸附 run */
+  const assignGroups = useMemo(() => {
+    const map = new Map<string, Assignment[]>();
+    for (const a of assignments) {
+      const list = map.get(a.subject);
+      if (list) list.push(a);
+      else map.set(a.subject, [a]);
+    }
+    return [...map.entries()];
+  }, [assignments]);
+
+  /* ---------- 作业显示缩放 ---------- */
+  /** 缩放系数：1 = 原始大小 */
+  const zoom = scale / 100;
+  /** 缩放后单条作业的宽度 */
+  const rowW = ASSIGN_ROW_W * zoom;
+  /* 多栏布局默认会把栏宽拉宽撑满，导致作业行右边空一大块。
+     这里反过来先算出「刚好排得下几栏」，再把容器收到那个宽度，
+     栏宽就正好等于作业行宽度，缩放时不会忽宽忽窄。 */
+  const listCols = listAvail > 0 ? Math.max(1, Math.floor((listAvail + LIST_GAP) / (rowW + LIST_GAP))) : 0;
+  const listWidth = listCols > 0 ? listCols * rowW + (listCols - 1) * LIST_GAP : undefined;
 
   return (
     <main className="container">
@@ -157,12 +276,60 @@ function App() {
       </p>
       <h1 className="title-text">作业</h1>
 
-      <div className="empty-state">
-        <md-icon className="empty-icon">assignment</md-icon>
-        <p className="empty-text">
-          还没有作业哦，快点击右下角"+"布置吧！
-        </p>
-      </div>
+      {assignments.length === 0 ? (
+        <div className="empty-state">
+          <Icon name="assignment" size={72} className="empty-icon" />
+          <p className="empty-text">
+            还没有作业哦，快点击右下角"+"布置吧！
+          </p>
+        </div>
+      ) : (
+        <div
+          className="assign-list"
+          ref={listRef}
+          style={{
+            columnWidth: `${rowW}px`,
+            width: listWidth,
+          }}
+        >
+          {assignGroups.map(([subject, list]) => (
+            <div className="assign-group" key={subject} style={{ zoom, width: "100%" }}>
+              <div className="assign-group-title">{subject}</div>
+              <ConnectRunView
+                axis="y"
+                items={list.map<ConnectItem>((a) => ({
+                  id: a.id,
+                  kind: "listItem",
+                  label: a.text,
+                  html: a.html,
+                  supportingText: a.type,
+                  fill: "surfaceContainerLow",
+                  cross: ASSIGN_ROW_W,
+                  main: ASSIGN_ROW_H,
+                  trailing: (
+                    <span className="assign-actions">
+                      <IconButton
+                        icon="edit"
+                        variant="text"
+                        size={36}
+                        title="修改"
+                        onClick={() => openEditor(a)}
+                      />
+                      <IconButton
+                        icon="delete"
+                        variant="text"
+                        size={36}
+                        title="删除"
+                        onClick={() => setPendingDeleteId(a.id)}
+                      />
+                    </span>
+                  ),
+                }))}
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {editorOpen && (
         <div
@@ -176,7 +343,7 @@ function App() {
           >
             <BottomSheet width={stacked ? 420 : 840} height={stacked ? 680 : 620}>
               <div className="editor-sheet-content">
-                <div className="editor-sheet-title">布置作业</div>
+                <div className="editor-sheet-title">{editingId ? "修改作业" : "布置作业"}</div>
                 <div className="editor-sheet-row">
                   <Select
                     label="科目"
@@ -238,7 +405,7 @@ function App() {
                     disabled={!editorContent.trim()}
                     onClick={handleAssign}
                   >
-                    布置
+                    {editingId ? "保存" : "布置"}
                   </button>
                 </div>
               </div>
@@ -265,7 +432,7 @@ function App() {
               <div className="more-sheet-content">
                 <div className="more-sheet-title">菜单</div>
                 <div className={`more-sheet-body${stacked ? " stacked" : ""}`}>
-                  <ConnectRunView axis="y" items={MENU_ITEMS} />
+                  <ConnectRunView axis="y" items={menuItems} />
                   <Box
                     fill="surfaceContainer"
                     width={stacked ? 348 : 300}
@@ -276,7 +443,14 @@ function App() {
                     <div className="more-slider-panel">
                       <div className="more-slider-label">作业缩放</div>
                       <div className="more-slider-row">
-                        <Slider value={scale} onChange={setScale} width={stacked ? 244 : 196} style={{ transition: "width 220ms cubic-bezier(0.2,0,0,1)" }} />
+                        <Slider
+                          value={scale}
+                          min={ZOOM_MIN}
+                          max={ZOOM_MAX}
+                          onChange={setScale}
+                          width={stacked ? 244 : 196}
+                          style={{ transition: "width 220ms cubic-bezier(0.2,0,0,1)" }}
+                        />
                         <span className="more-slider-value">{scale}%</span>
                       </div>
                     </div>
@@ -288,22 +462,42 @@ function App() {
         </div>
       )}
 
+      {pendingDeleteId && (
+        <div className="dialog-overlay" onClick={() => setPendingDeleteId(null)}>
+          <div className="dialog-box" onClick={(e) => e.stopPropagation()}>
+            <Dialog
+              icon="delete"
+              title="确认删除作业？"
+              supportingText="这将无法撤销。"
+              cancelText="取消"
+              confirmText="删除"
+              onCancel={() => setPendingDeleteId(null)}
+              onConfirm={() => {
+                deleteAssignment(pendingDeleteId);
+                setPendingDeleteId(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="corner-actions">
-        <md-fab aria-label="新建" onClick={openEditor}>
-          <md-icon slot="icon">add</md-icon>
-        </md-fab>
-        <md-icon-button
+        <Fab icon="add" variant="filled" title="新建" onClick={() => openEditor()} />
+        <IconButton
+          icon="more_vert"
+          variant="text"
+          size={48}
           toggle
           selected={moreSelected}
-          onInput={() => (moreSelected ? closeMenu() : setMoreSelected(true))}
-          aria-label="更多"
-        >
-          <md-icon>more_vert</md-icon>
-          <md-icon slot="selected">more_vert</md-icon>
-        </md-icon-button>
+          title="更多"
+          onClick={() => (moreSelected ? closeMenu() : setMoreSelected(true))}
+        />
       </div>
 
       {Watermark && <Watermark />}
+
+      {/* 设置屏幕：盖在作业板主界面上，点「返回」收起来 */}
+      {settingsOpen && <SettingsMainScreen onBack={() => setSettingsOpen(false)} />}
     </main>
   );
 }

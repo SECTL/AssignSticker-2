@@ -1,0 +1,101 @@
+/* ==========================================================================
+ * 设置主屏幕：盖在作业板主界面上的弹出层
+ * ========================================================================== */
+
+.settings-screen {
+  position: fixed;
+  inset: 0;
+  /* 比水印（9999）还高：这个弹出层打开时，水印不该压在导航栏上 */
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  animation: settings-fade-in 200ms ease-out;
+}
+
+/* 顶栏：左上角的「返回」按钮 */
+.settings-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  flex: 0 0 auto;
+}
+
+/* 窗口无边框，顶栏里按钮右边的空白当拖拽带 */
+.settings-drag {
+  flex: 1;
+  align-self: stretch;
+  min-height: 40px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.settings-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--md3e-on-surface, #1d1b20);
+}
+
+/* 主体：左边导航栏，右边内容区 */
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+/* ---------- 左侧导航栏 ---------- */
+
+.settings-nav {
+  flex: 0 0 auto;
+  width: 264px;
+  padding: 0 12px 16px 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* 一个分组：标题在上，列表项自己成一条连通组 */
+.settings-nav-group {
+  margin-bottom: 20px;
+}
+
+/* 组标题：小字弱化色，不画底色 */
+.settings-nav-header {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  padding: 0 4px 8px;
+  white-space: nowrap;
+}
+
+/* ---------- 右侧内容区 ---------- */
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 24px 24px;
+  overflow-y: auto;
+}
+
+.settings-content-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--md3e-on-surface, #1d1b20);
+  padding-bottom: 12px;
+}
+
+.settings-content-empty {
+  font-size: 15px;
+  color: var(--md3e-on-surface-variant, #49454f);
+}
+
+@keyframes settings-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

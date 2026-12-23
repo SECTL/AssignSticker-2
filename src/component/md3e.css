@@ -3,7 +3,7 @@
  * 移植自 m3e-canvas (app/globals.css + app/layout.tsx)
  * ========================================================================== */
 
-/* Material Symbols Outlined 可变字体（与应用内 md-icon 保持一致） */
+/* Material Symbols Outlined 可变字体（与应用内 Icon 组件保持一致） */
 @import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..700,0..1,0&display=block");
 
 .md3e-root {
@@ -11,34 +11,6 @@
   --m3-settle: 340ms;
   --m3-ease: cubic-bezier(0.2, 0, 0, 1);
   font-family: "MiSans", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-
-/* Material Symbols Outlined（可变字体） */
-.msr {
-  font-family: "Material Symbols Outlined";
-  font-weight: normal;
-  font-style: normal;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  /* 在字体加载前先保留字形盒子，而不是连字文本的宽度 */
-  width: 1em;
-  height: 1em;
-  flex-shrink: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: "liga";
-  -webkit-font-smoothing: antialiased;
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-  user-select: none;
-}
-
-/* 填充变体：选中态常用 */
-.msr[data-fill="1"] {
-  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
 }
 
 /* 控件尺寸变化时整体缓动：盒子、内边距、字号一起走 340ms */
@@ -164,6 +136,20 @@
 .md3e-menu-item:active,
 .md3e-split-menu-item:active {
   background: color-mix(in srgb, var(--md3e-on-surface, #1d1b20) 12%, transparent);
+}
+
+/* 列表项里的富文本正文：单行省略，内嵌图片 / 链接保持行内 */
+.md3e-richtml {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md3e-richtml img {
+  max-height: 40px;
+  vertical-align: middle;
+  border-radius: 4px;
 }
 
 /* 焦点可见性 */

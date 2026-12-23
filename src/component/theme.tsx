@@ -18,6 +18,7 @@ import {
   paletteOf,
   setGlobalShape,
 } from "./tokens";
+import { mtrlThemeStyle } from "./mtrl-theme";
 
 export type Md3eThemeProps = {
   /** 预设配色的 key，或 "custom" */
@@ -108,6 +109,8 @@ export function Md3eProvider({
           ["--md3e-surface-container" as string]: p.surfaceContainer,
           ["--md3e-on-surface" as string]: p.onSurface,
           ["--md3e-outline" as string]: p.outline,
+          // 官方 m3e 库的配色变量：让官方组件继承项目调色板
+          ...(mtrlThemeStyle(p, state.fontFamily) as Record<string, string>),
           ...(state.fontFamily ? { fontFamily: state.fontFamily } : null),
         }}
       >

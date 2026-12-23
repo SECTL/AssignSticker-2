@@ -16,7 +16,7 @@
  * 另外两条否决项：按住 Ctrl / Cmd 期间不吸附；locked 的 run 不接受任何新部件。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Button } from "./Buttons";
 import { Chip } from "./Chip";
 import { ListItem } from "./Containment";
@@ -63,9 +63,19 @@ export type ConnectItem = {
   label?: string;
   icon?: string;
   supportingText?: string;
+  /** 富文本 HTML：列表项用它渲染带样式的正文 */
+  html?: string;
+  /** 列表项尾部的自定义区域（按钮等） */
+  trailing?: ReactNode;
+  /** 尾部图标；传空字符串表示不画（分组标题行用得上） */
+  icon2?: string;
+  /** 点列表项时触发（只对 listItem 生效） */
+  onClick?: (e: ReactMouseEvent<HTMLDivElement>) => void;
   variant?: Variant;
-  /** 列表项的底色角色 */
-  fill?: ColorToken;
+  /** 列表项的底色角色；"transparent" 表示不画底色 */
+  fill?: ColorToken | "transparent";
+  /** 前置图标圆底的底色；"none" 表示不画圆底 */
+  iconFill?: ColorToken | "none";
   /** 沿轴尺寸：横向 run 的宽，纵向 run 的高 */
   main?: number;
   /** 跨轴尺寸：横向 run 的高，纵向 run 的宽 */
@@ -409,6 +419,11 @@ export function ConnectItemView({ item, radii, ghost, style }: ConnectItemViewPr
           label={item.label ?? "列表项"}
           supportingText={item.supportingText}
           icon={item.icon}
+          content={item.html ? <span className="md3e-richtml" dangerouslySetInnerHTML={{ __html: item.html }} /> : undefined}
+          trailing={item.trailing}
+          icon2={item.icon2}
+          iconFill={item.iconFill}
+          onClick={item.onClick}
           fill={item.fill}
           width={sz.w}
           height={sz.h}

@@ -1,8 +1,8 @@
 :root {
-  --md-sys-color-primary: #6750a4;
-  --md-sys-color-on-primary: #ffffff;
-  background-color: var(--md-sys-color-surface);
-  color: var(--md-sys-color-on-surface);
+  --mtrl-sys-color-primary: #6750a4;
+  --mtrl-sys-color-on-primary: #ffffff;
+  background-color: var(--mtrl-sys-color-surface);
+  color: var(--mtrl-sys-color-on-surface);
   font-family: "MiSans", Roboto, system-ui, -apple-system, Arial, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -28,11 +28,15 @@ body {
 .container {
   padding: 24px;
   text-align: left;
+  height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 .date-text {
   font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--mtrl-sys-color-on-surface-variant);
   margin: 0;
 }
 
@@ -40,7 +44,7 @@ body {
   font-size: 36px;
   font-weight: 700;
   margin: 4px 0 0;
-  color: var(--md-sys-color-on-surface);
+  color: var(--mtrl-sys-color-on-surface);
 }
 
 .corner-actions {
@@ -66,12 +70,12 @@ body {
 
 .empty-icon {
   font-size: 72px;
-  color: var(--md-sys-color-outline, #a2a09a);
+  color: var(--mtrl-sys-color-outline, #a2a09a);
 }
 
 .empty-text {
   font-size: 16px;
-  color: var(--md-sys-color-on-surface-variant, #7a756b);
+  color: var(--mtrl-sys-color-on-surface-variant, #7a756b);
   margin: 0;
 }
 
@@ -346,11 +350,81 @@ body {
 }
 
 md-fab {
-  --md-fab-container-color: var(--md-sys-color-primary);
-  --md-fab-icon-color: var(--md-sys-color-on-primary);
-  --md-fab-hover-icon-color: var(--md-sys-color-on-primary);
-  --md-fab-focus-icon-color: var(--md-sys-color-on-primary);
+  --md-fab-container-color: var(--mtrl-sys-color-primary);
+  --md-fab-icon-color: var(--mtrl-sys-color-on-primary);
+  --md-fab-hover-icon-color: var(--mtrl-sys-color-on-primary);
+  --md-fab-focus-icon-color: var(--mtrl-sys-color-on-primary);
   --md-fab-container-elevation: 0;
   --md-fab-hover-container-elevation: 0;
   --md-fab-focus-container-elevation: 0;
 }
+
+/* ---------- 作业列表（按学科分组的吸附 run） ---------- */
+
+/* 一竖列填满后自动流到下一竖列：CSS 多列布局按高度分栏
+   栏宽与容器宽度由 App.tsx 按缩放算好后用行内样式给，
+   这样栏宽正好等于作业行宽度，缩放时不会留下空隙 */
+.assign-list {
+  margin-top: 20px;
+  flex: 1;
+  min-height: 0;
+  column-width: 348px;
+  column-gap: 20px;
+  column-fill: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* 整组一起等比缩放：zoom 加在分组上，科目名、作业行、
+   组内间距、组间距一起变，宽度补成 100% 让它正好贴住栏宽 */
+.assign-group {
+  /* 同一个学科保持完整，不跨栏断开 */
+  break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.assign-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mtrl-sys-color-on-surface-variant, #7a756b);
+  padding-left: 4px;
+}
+
+/* 尾部两个操作按钮：不参与压缩，紧贴行尾 */
+.assign-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+/* ---------- 确认对话框 ---------- */
+
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  animation: dialog-fade-in 160ms ease-out;
+}
+
+.dialog-box {
+  animation: dialog-pop-in 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes dialog-fade-in {
+  from { background: rgba(0, 0, 0, 0); }
+  to { background: rgba(0, 0, 0, 0.32); }
+}
+
+@keyframes dialog-pop-in {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
