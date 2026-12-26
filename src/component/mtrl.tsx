@@ -377,6 +377,8 @@ export type MtrlSwitchProps = {
   onChange?: (v: boolean) => void;
   disabled?: boolean;
   width?: number;
+  onClick?: (e: React.MouseEvent<HTMLElement>) => void;
+  "aria-label"?: string;
   style?: React.CSSProperties;
   className?: string;
 };
@@ -389,6 +391,8 @@ export function MtrlSwitch({
   onChange,
   disabled,
   width,
+  onClick,
+  "aria-label": ariaLabel,
   style,
   className,
 }: MtrlSwitchProps) {
@@ -397,8 +401,9 @@ export function MtrlSwitch({
       checked={checked}
       defaultChecked={defaultChecked}
       disabled={disabled}
-      onChange={(e: CustomEvent) => onChange?.(!!e.detail?.checked)}
-      aria-label={label}
+      onChange={(e) => onChange?.(!!e.detail?.checked)}
+      onClick={onClick}
+      aria-label={ariaLabel ?? label}
       className={className}
       style={{ ...(width ? { width } : null), ...style }}
     >

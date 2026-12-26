@@ -12,8 +12,10 @@
  *   <SettingsMainScreen onBack={() => setSettingsOpen(false)} />
  */
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, ConnectRunView, useMd3e, type ConnectItem } from "../../../component";
+import { GeneralSettings } from "./generalsettings";
+import { PrivacySettings } from "./privacysettings";
 import "./settingsmainscreen.css";
 
 /** 导航栏宽度 */
@@ -62,9 +64,67 @@ export type SettingsMainScreenProps = {
   onBack: () => void;
 };
 
+/**
+ * 窄窗阈值：窗口宽度 ≤ 800 时只显示导航栏，
+ * 点进某个设置页后整个窗口都让给它；宽窗才左右分栏。
+ */
+const NARROW_MAX = 800;
+
 export function SettingsMainScreen({ onBack }: SettingsMainScreenProps) {
   const { palette } = useMd3e();
   const [section, setSection] = useState(NAV_GROUPS[0].items[0].id);
+  /* 窄窗下是否正看着某个设置页（false = 停在导航栏） */
+  const [narrowDetail, setNarrowDetail] = useState(false);
+
+  /* 窗口宽度：窄窗切换布局 */
+  const [windowW, setWindowW] = useState(() => (typeof window === "undefined" ? 1024 : window.innerWidth));
+  useEffect(() => {
+    const onResize = () => setWindowW(window.innerWidth);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const narrow = windowW <= NARROW_MAX;
+
+  /* 从窄窗切回宽窗时收起详情，免得宽屏也只剩一个页面 */
+  useEffect(() => {
+    if (!narrow) setNarrowDetail(false);
+  }, [narrow]);
+
+  /* 内容区宽度：列表项要按它铺满，窗口一变就重算。
+     用 callback ref 而不是 useRef + effect：窄窗下内容区会随详情页
+     反复挂载/卸载，ref 版的 effect 不会跟着重新执行，宽度会一直是旧值。 */
+  const [contentW, setContentW] = useState(0);
+  const contentRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      /* clientWidth 含 padding，减去左右内边距才是真正能铺满的宽度。
+         元素刚挂载、还没布局时 clientWidth 是 0，这时算出来的宽度是负的，
+         得挡住，否则列表项会塌掉。 */
+      const w = el.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+      if (w > 0) setContentW(w);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  /* 导航栏宽度：宽窗固定 264，窄窗铺满整个窗口。同样用 callback ref */
+  const [navW, setNavW] = useState(NAV_W);
+  const navRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const w = el.clientWidth - parseFloat(cs.paddingLeft || "0") - parseFloat(cs.paddingRight || "0");
+      if (w > 0) setNavW(w);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   /* 每个分组一条连通组：组内的列表项互相吸附，
      组首上角、组尾下角都是全圆角，组与组之间断开 */
@@ -80,48 +140,75 @@ export function SettingsMainScreen({ onBack }: SettingsMainScreenProps) {
           icon2: "",
           iconFill: "none",
           main: NAV_ITEM_H,
-          cross: NAV_W,
+          cross: navW,
           fill: it.id === section ? "secondaryContainer" : "surfaceContainerLow",
-          onClick: () => setSection(it.id),
+          onClick: () => {
+            setSection(it.id);
+            /* 窄窗：点进去就整个窗口显示这个设置页 */
+            if (narrow) setNarrowDetail(true);
+          },
         })),
       })),
-    [section],
+    [section, narrow, navW],
   );
 
   const current = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === section);
 
+  /* 窄窗下正看着设置页时，顶栏的返回键先回到导航栏 */
+  const inDetail = narrow && narrowDetail;
+  const showNav = !narrow || !narrowDetail;
+  const showContent = !narrow || narrowDetail;
+
   return (
     <div
       className="settings-screen"
+      data-narrow={narrow ? "true" : undefined}
       style={{ background: palette.surface, color: palette.onSurface }}
     >
       {/* 顶栏：左边返回按钮，右边空白当拖拽带 */}
       <div className="settings-bar">
-        <Button variant="tonal" icon="arrow_back" onClick={onBack}>
-          返回
-        </Button>
-        <div className="settings-title">设置</div>
+        {inDetail ? (
+          /* 窄窗详情页：返回键退回导航栏 */
+          <Button variant="tonal" icon="arrow_back" onClick={() => setNarrowDetail(false)}>
+            返回
+          </Button>
+        ) : (
+          /* 宽窗 / 窄窗导航：返回键退出设置 */
+          <Button variant="tonal" icon="arrow_back" onClick={onBack}>
+            返回
+          </Button>
+        )}
+        <div className="settings-title">{inDetail ? current?.label : "设置"}</div>
         <div className="settings-drag" data-tauri-drag-region />
       </div>
 
       <div className="settings-body">
         {/* 左侧导航栏：每组一个连通组，组内列表项互相吸附 */}
-        <nav className="settings-nav">
-          {navGroups.map((g) => (
-            <div className="settings-nav-group" key={g.title}>
-              <div className="settings-nav-header" style={{ color: palette.onSurfaceVariant }}>
-                {g.title}
+        {showNav && (
+          <nav className="settings-nav" ref={navRef}>
+            {navGroups.map((g) => (
+              <div className="settings-nav-group" key={g.title}>
+                <div className="settings-nav-header" style={{ color: palette.onSurfaceVariant }}>
+                  {g.title}
+                </div>
+                <ConnectRunView axis="y" items={g.items} />
               </div>
-              <ConnectRunView axis="y" items={g.items} />
-            </div>
-          ))}
-        </nav>
+            ))}
+          </nav>
+        )}
 
         {/* 右侧内容区 */}
-        <section className="settings-content">
-          <div className="settings-content-title">{current?.label}</div>
-          <div className="settings-content-empty">该设置项待补充</div>
-        </section>
+        {showContent && (
+          <section className="settings-content" ref={contentRef}>
+            {!narrow && <div className="settings-content-title">{current?.label}</div>}
+            {(() => {
+              /* 各分区自己的内容；没写的分区先显示占位 */
+              if (section === "general") return <GeneralSettings width={contentW || undefined} />;
+              if (section === "privacy") return <PrivacySettings width={contentW || undefined} />;
+              return <div className="settings-content-empty">该设置项待补充</div>;
+            })()}
+          </section>
+        )}
       </div>
     </div>
   );

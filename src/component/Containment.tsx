@@ -330,6 +330,8 @@ export type ListItemProps = {
   iconFill?: ColorToken | "none";
   width?: number;
   height?: number;
+  /** 禁用：整行置灰、不可点、没有涟漪 */
+  disabled?: boolean;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   style?: CSSProperties;
   className?: string;
@@ -354,24 +356,32 @@ export function ListItem({
   iconFill = "primaryContainer",
   width = CONTENT_W,
   height = 72,
+  disabled,
   onClick,
   style,
   className,
 }: ListItemProps) {
   const { palette } = useMd3e();
   const disc = iconFill === "none" ? null : iconFill;
-  const ripples = useRipples(!!onClick);
+  /* 禁用时没有涟漪，也点不动 */
+  const clickable = !!onClick && !disabled;
+  const ripples = useRipples(clickable);
   const ink = palette.onSurface;
   /* 透明底时按 surface 取文字色 */
   const base = fill === "transparent" ? "surface" : fill;
+  /* 禁用态：文字与图标都按 M3 的 38% 不透明度处理 */
+  const dim = disabled ? 0.38 : 1;
+  const labelColor = palette.onSurface;
+  const descColor = palette.onSurfaceVariant;
   return (
     <div
       className={className}
-      onClick={onClick}
-      onPointerDown={ripples.add}
-      onPointerCancel={ripples.end}
-      onPointerUp={ripples.end}
-      onPointerLeave={ripples.end}
+      onClick={clickable ? onClick : undefined}
+      aria-disabled={disabled || undefined}
+      onPointerDown={clickable ? ripples.add : undefined}
+      onPointerCancel={clickable ? ripples.end : undefined}
+      onPointerUp={clickable ? ripples.end : undefined}
+      onPointerLeave={clickable ? ripples.end : undefined}
       style={{
         width,
         height,
@@ -383,7 +393,7 @@ export function ListItem({
         gap: 16,
         padding: "0 16px",
         boxSizing: "border-box",
-        cursor: onClick ? "pointer" : undefined,
+        cursor: clickable ? "pointer" : undefined,
         position: "relative",
         overflow: "hidden",
         WebkitTapHighlightColor: "transparent",
@@ -402,17 +412,18 @@ export function ListItem({
               display: "grid",
               placeItems: "center",
               flex: "0 0 auto",
+              opacity: dim,
             }}
           >
             <Icon name={icon} size={22} />
           </div>
         )}
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, opacity: dim }}>
           {content ?? (
             <>
-              {label?.trim() && <div style={{ fontSize: 16, color: palette.onSurface, ...ellipsis }}>{label}</div>}
+              {label?.trim() && <div style={{ fontSize: 16, color: labelColor, ...ellipsis }}>{label}</div>}
               {supportingText?.trim() && (
-                <div style={{ fontSize: 13, color: palette.onSurfaceVariant, ...ellipsis }}>{supportingText}</div>
+                <div style={{ fontSize: 13, color: descColor, ...ellipsis }}>{supportingText}</div>
               )}
             </>
           )}
@@ -420,7 +431,7 @@ export function ListItem({
         {trailing ?? (trailingSwitch ? (
           <MiniSwitch on={!!checked} onChange={onCheckedChange} />
         ) : (
-          icon2 && <Icon name={icon2} size={22} color={palette.onSurfaceVariant} />
+          icon2 && <Icon name={icon2} size={22} color={palette.onSurfaceVariant} style={{ opacity: dim }} />
         ))}
         <RippleShape part={null} />
       </RippleProvider>

@@ -54,6 +54,15 @@
   overflow-x: hidden;
 }
 
+/* 窄窗（≤800）：导航栏独占整个内容区，不再是左侧一栏。
+   页面左右各留 20px 边距，列表项不会顶到窗口边缘。
+   width:100% 要配 border-box，否则 padding 会在 100% 之外再加一遍（会溢出） */
+.settings-screen[data-narrow="true"] .settings-nav {
+  width: 100%;
+  padding: 0 20px 16px;
+  box-sizing: border-box;
+}
+
 /* 一个分组：标题在上，列表项自己成一条连通组 */
 .settings-nav-group {
   margin-bottom: 20px;
@@ -77,6 +86,12 @@
   overflow-y: auto;
 }
 
+/* 窄窗（≤800）：内容区独占窗口，左右各留 20px 边距 */
+.settings-screen[data-narrow="true"] .settings-content {
+  padding: 8px 20px 24px;
+  box-sizing: border-box;
+}
+
 .settings-content-title {
   font-size: 20px;
   font-weight: 700;
@@ -87,6 +102,29 @@
 .settings-content-empty {
   font-size: 15px;
   color: var(--md3e-on-surface-variant, #49454f);
+}
+
+/* ---------- 通用设置 ---------- */
+
+/* 内容区的设置列表：宽度跟着内容区走，列表项自己铺满。
+   不设 max-width——否则容器宽度被钉死，下面的 infobar 也跟着钉死 */
+.general-settings {
+  width: 100%;
+}
+
+/* ---------- 隐私设置 ---------- */
+
+.privacy-settings {
+  width: 100%;
+}
+
+/* 说明文字：保留原文换行 */
+.privacy-text {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--md3e-on-surface-variant, #49454f);
+  white-space: pre-wrap;
 }
 
 @keyframes settings-fade-in {

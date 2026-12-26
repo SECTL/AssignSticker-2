@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { invoke } from "@tauri-apps/api/core";
+/* 删除确认与底部提示条直接用 md3.io（material 包）里的组件：
+   原生 <dialog> / <m-snackbar>，自带遮罩、焦点陷阱与顶层展示 */
+import { Dialog, Snackbar } from "material/react";
 import "./App.css";
 import {
   BottomSheet,
   Box,
+  Button,
   ButtonGroup,
   ConnectRunView,
-  Dialog,
   Divider,
   Fab,
   Icon,
@@ -45,10 +48,68 @@ type Assignment = {
   html: string;
   /** 纯文本，用于判空与无障碍标签 */
   text: string;
+  /** 存档日期 yyyy-mm-dd */
+  date: string;
+  /** 存档时间 hh:mm:ss */
+  time: string;
+  /** 当天第几份 */
+  seq: number;
+  /** 所在的 json 文件名 */
+  fileName: string;
+};
+
+/** 磁盘上的作业记录，字段与后端的 HomeworkRecord 一一对应 */
+type HomeworkRecord = {
+  id: string;
+  subject: string;
+  type: string;
+  html: string;
+  text: string;
+  date: string;
+  time: string;
+  seq: number;
+  fileName: string;
+};
+
+/** 本地日期：yyyy-mm-dd */
+function localDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** 本地时间：hh:mm:ss */
+function localTime(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** 距离下一个本地零点还有多少毫秒（多留半秒，躲开边界） */
+function msUntilMidnight(d: Date): number {
+  const next = new Date(d);
+  next.setHours(24, 0, 0, 500);
+  return next.getTime() - d.getTime();
+}
+
+/** 应用配置（data/config.json） */
+type AppConfig = {
+  version: number;
+  autoLaunch: boolean;
+  palette: string;
+  scale: number;
+};
+
+/** 底部提示条：删除作业后 3 秒内可以撤销 */
+type Snack = {
+  /** 递增序号：换一条提示时让提示条重新挂载，计时重来 */
+  key: number;
+  message: string;
+  action?: string;
+  /** 撤销时放回的那条作业，以及它原来的位置 */
+  undo?: { item: Assignment; index: number };
 };
 
 function App() {
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
   const [moreSelected, setMoreSelected] = useState(false);
   const [closing, setClosing] = useState(false);
   /** 设置屏幕是否打开（盖在作业板主界面上） */
@@ -71,6 +132,17 @@ function App() {
   const editorAreaRef = useRef<HTMLDivElement>(null);
   const [Watermark, setWatermark] = useState<ComponentType | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  /** 正在从磁盘读今天的作业（读完之前不显示「还没有作业」） */
+  const [loading, setLoading] = useState(true);
+  /** 底部提示条 */
+  const [snack, setSnack] = useState<Snack | null>(null);
+  /** 应用配置（存在 data/config.json 里） */
+  const [config, setConfig] = useState<AppConfig>({
+    version: 1,
+    autoLaunch: false,
+    palette: "purple",
+    scale: 100,
+  });
   /** 正在编辑的作业 id；null 表示新建 */
   const [editingId, setEditingId] = useState<string | null>(null);
   /** 待确认删除的作业 id（弹确认对话框） */
@@ -136,6 +208,68 @@ function App() {
       .then((list) => { if (list.length > 0) setFonts(list); })
       .catch(() => setFonts(["MiSans", "Arial", "Helvetica", "PingFang SC", "Times New Roman", "Georgia"]));
   }, []);
+
+  /* 启动时把今天的作业从磁盘读回来：
+     当天布置的作业，当天启动多少次应用都原样显示 */
+  useEffect(() => {
+    let alive = true;
+    invoke<{ date: string; items: HomeworkRecord[] }>("homework_load_today", {
+      date: localDate(new Date()),
+    })
+      .then((day) => {
+        if (!alive) return;
+        setAssignments(day.items);
+        setLoading(false);
+      })
+      .catch((e) => {
+        console.error("读取今天的作业失败", e);
+        if (alive) setLoading(false);
+      });
+    return () => { alive = false; };
+  }, []);
+
+  /* 过了零点自动清除：昨天的作业从主界面消失，
+     磁盘上的旧文件保留存档。到点后再排下一次 */
+  useEffect(() => {
+    let timer: number;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        setAssignments([]);
+        setNow(new Date());
+        schedule();
+      }, msUntilMidnight(new Date()));
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  /* 启动时把配置读回来 */
+  useEffect(() => {
+    let alive = true;
+    invoke<AppConfig>("config_load")
+      .then((cfg) => {
+        if (!alive) return;
+        setConfig(cfg);
+        if (cfg.scale >= ZOOM_MIN && cfg.scale <= ZOOM_MAX) setScale(cfg.scale);
+      })
+      .catch((e) => console.error("读取配置失败", e));
+    return () => { alive = false; };
+  }, []);
+
+  /* 配置变了写回 config.json：停 600ms 再写，拖滑块时别写太频繁 */
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      invoke<AppConfig>("config_save", { config }).catch((e) => console.error("保存配置失败", e));
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [config]);
+
+  /* 提示条 3 秒后自动消失：官方 Snackbar 自己也会计时，这里兜个底 */
+  useEffect(() => {
+    if (!snack) return;
+    const timer = window.setTimeout(() => setSnack(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [snack]);
 
   /* 编辑器挂载后，把待编辑的富文本写进 contentEditable */
   useEffect(() => {
@@ -226,6 +360,16 @@ function App() {
     }
   }
 
+  /** 把一条作业存到磁盘：每次保存都另存一份新的 json */
+  function saveHomework(record: HomeworkRecord) {
+    invoke<HomeworkRecord>("homework_save", { record })
+      .then((saved) => {
+        /* 回填后端给的序号与文件名 */
+        setAssignments((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
+      })
+      .catch((e) => console.error("保存作业失败", e));
+  }
+
   /** 布置 / 保存修改：把编辑器的富文本连同科目、类型一起写进作业列表 */
   function handleAssign() {
     const html = editorAreaRef.current?.innerHTML ?? "";
@@ -233,17 +377,74 @@ function App() {
     if (!text.trim()) return;
     const subject = SUBJECTS[editorSubjectIdx];
     const type = ASSIGN_TYPES[editorTypeIdx];
+    const stamp = new Date();
     if (editingId) {
-      setAssignments((prev) => prev.map((a) => (a.id === editingId ? { ...a, subject, type, html, text } : a)));
+      /* 改动：当天再加存一份新的 json，旧的那份留作存档 */
+      const record: HomeworkRecord = {
+        id: editingId,
+        subject,
+        type,
+        html,
+        text,
+        date: localDate(stamp),
+        time: localTime(stamp),
+        seq: 0,
+        fileName: "",
+      };
+      setAssignments((prev) =>
+        prev.map((a) =>
+          a.id === editingId
+            ? { ...a, subject, type, html, text, date: record.date, time: record.time }
+            : a,
+        ),
+      );
+      saveHomework(record);
     } else {
       const id = `a${Date.now()}${Math.round(Math.random() * 1000)}`;
-      setAssignments((prev) => [...prev, { id, subject, type, html, text }]);
+      const record: HomeworkRecord = {
+        id,
+        subject,
+        type,
+        html,
+        text,
+        date: localDate(stamp),
+        time: localTime(stamp),
+        seq: 0,
+        fileName: "",
+      };
+      setAssignments((prev) => [...prev, record]);
+      saveHomework(record);
     }
     setEditorClosing(true);
   }
 
+  /** 删除一条作业：磁盘上只标记为已删除，文件留着，3 秒内能撤销 */
   function deleteAssignment(id: string) {
+    const index = assignments.findIndex((a) => a.id === id);
+    if (index < 0) return;
+    const item = assignments[index];
     setAssignments((prev) => prev.filter((a) => a.id !== id));
+    invoke("homework_hide", { id }).catch((e) => console.error("删除作业失败", e));
+    setSnack((prev) => ({
+      key: (prev?.key ?? 0) + 1,
+      message: "1 项作业被删除",
+      action: "撤销",
+      undo: { item, index },
+    }));
+  }
+
+  /** 撤销删除：把作业放回原来的位置，磁盘上的标记也一并撤掉 */
+  function undoDelete() {
+    const undo = snack?.undo;
+    setSnack(null);
+    if (!undo) return;
+    setAssignments((prev) => {
+      if (prev.some((a) => a.id === undo.item.id)) return prev;
+      const next = [...prev];
+      next.splice(Math.min(undo.index, next.length), 0, undo.item);
+      return next;
+    });
+    invoke("homework_restore", { id: undo.item.id }).catch((e) => console.error("撤销删除失败", e));
   }
 
   /** 按学科把作业分组：同一学科合成一条吸附 run */
@@ -276,7 +477,11 @@ function App() {
       </p>
       <h1 className="title-text">作业</h1>
 
-      {assignments.length === 0 ? (
+      {loading ? (
+        <div className="empty-state">
+          <p className="empty-text">正在读今天的作业…</p>
+        </div>
+      ) : assignments.length === 0 ? (
         <div className="empty-state">
           <Icon name="assignment" size={72} className="empty-icon" />
           <p className="empty-text">
@@ -447,7 +652,10 @@ function App() {
                           value={scale}
                           min={ZOOM_MIN}
                           max={ZOOM_MAX}
-                          onChange={setScale}
+                          onChange={(v) => {
+                            setScale(v);
+                            setConfig((c) => ({ ...c, scale: v }));
+                          }}
                           width={stacked ? 244 : 196}
                           style={{ transition: "width 220ms cubic-bezier(0.2,0,0,1)" }}
                         />
@@ -462,23 +670,42 @@ function App() {
         </div>
       )}
 
-      {pendingDeleteId && (
-        <div className="dialog-overlay" onClick={() => setPendingDeleteId(null)}>
-          <div className="dialog-box" onClick={(e) => e.stopPropagation()}>
-            <Dialog
-              icon="delete"
-              title="确认删除作业？"
-              supportingText="这将无法撤销。"
-              cancelText="取消"
-              confirmText="删除"
-              onCancel={() => setPendingDeleteId(null)}
-              onConfirm={() => {
-                deleteAssignment(pendingDeleteId);
-                setPendingDeleteId(null);
-              }}
-            />
-          </div>
-        </div>
+      {/* 删除确认：md3.io 的 Dialog，自带遮罩，页面不用再套一层 */}
+      <Dialog
+        open={pendingDeleteId !== null}
+        size="small"
+        headline="确认删除作业？"
+        onClose={() => setPendingDeleteId(null)}
+        onCancel={() => setPendingDeleteId(null)}
+        actions={
+          <>
+            <Button variant="text" size={40} onClick={() => setPendingDeleteId(null)}>
+              取消
+            </Button>
+            <Button variant="text" size={40} onClick={() => {
+              if (pendingDeleteId) deleteAssignment(pendingDeleteId);
+              setPendingDeleteId(null);
+            }}>
+              删除
+            </Button>
+          </>
+        }
+      >
+        你可以在今天晚上 12 点整前恢复被删除的作业。
+      </Dialog>
+
+      {/* 底部提示条：删除后 3 秒内可以撤销 */}
+      {snack && (
+        <Snackbar
+          key={snack.key}
+          message={snack.message}
+          action={snack.action}
+          duration="3000"
+          position="center"
+          open
+          onAction={undoDelete}
+          onClose={() => setSnack(null)}
+        />
       )}
 
       <div className="corner-actions">

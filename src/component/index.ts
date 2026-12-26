@@ -74,6 +74,9 @@ export type { SwitchProps, CheckboxProps, RadioProps, RadioGroupProps, SliderPro
 export { LoadingIndicator, LinearProgress, CircularProgress } from "./Progress";
 export type { LoadingIndicatorProps, LinearProgressProps, CircularProgressProps } from "./Progress";
 
+export { InfoBar } from "./InfoBar";
+export type { InfoBarProps, InfoBarVariant } from "./InfoBar";
+
 export { Text, ImageView, CameraView, MapView, Divider, Carousel, cardWidths, carouselShapes } from "./Content";
 export type { TextProps, ImageViewProps, CameraViewProps, MapViewProps, DividerProps, CarouselProps, CarouselCard, CarouselLayout } from "./Content";
 

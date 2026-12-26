@@ -16,6 +16,9 @@ export type SwitchProps = {
   disabled?: boolean;
   /** 固定宽度；设置后标签在左、开关在右两端对齐 */
   width?: number;
+  /** 点开关本身时触发；用来阻止事件冒泡到外层列表项 */
+  onClick?: (e: React.MouseEvent<HTMLElement>) => void;
+  "aria-label"?: string;
   style?: CSSProperties;
   className?: string;
 };

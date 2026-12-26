@@ -11,3 +11,12 @@ declare module "material/elements/css/fab.css?inline" {
   const content: string;
   export default content;
 }
+
+/**
+ * Vite 内置的 ?raw：把任意文件读成字符串。
+ * 项目里用它读设置页的多行文本（contents.txt）。
+ */
+declare module "*?raw" {
+  const content: string;
+  export default content;
+}

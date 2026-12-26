@@ -76,6 +76,8 @@ export type ConnectItem = {
   fill?: ColorToken | "transparent";
   /** 前置图标圆底的底色；"none" 表示不画圆底 */
   iconFill?: ColorToken | "none";
+  /** 禁用：整行置灰、不可点（只对 listItem 生效） */
+  disabled?: boolean;
   /** 沿轴尺寸：横向 run 的宽，纵向 run 的高 */
   main?: number;
   /** 跨轴尺寸：横向 run 的高，纵向 run 的宽 */
@@ -424,6 +426,7 @@ export function ConnectItemView({ item, radii, ghost, style }: ConnectItemViewPr
           icon2={item.icon2}
           iconFill={item.iconFill}
           onClick={item.onClick}
+          disabled={item.disabled}
           fill={item.fill}
           width={sz.w}
           height={sz.h}
