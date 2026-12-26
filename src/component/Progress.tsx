@@ -18,11 +18,28 @@ export type LoadingIndicatorProps = {
   contained?: boolean;
   containerColor?: string;
   style?: CSSProperties;
+  className?: string;
 };
 
 /** M3E loading 指示器：官方组件在形状之间弹性变形并旋转 */
-export function LoadingIndicator({ size = 48, color, style }: LoadingIndicatorProps) {
-  return <MtrlLoadingIndicator size={size} color={color} style={style} />;
+export function LoadingIndicator({
+  size = 48,
+  color,
+  contained,
+  containerColor,
+  style,
+  className,
+}: LoadingIndicatorProps) {
+  return (
+    <MtrlLoadingIndicator
+      size={size}
+      color={color}
+      contained={contained}
+      containerColor={containerColor}
+      style={style}
+      className={className}
+    />
+  );
 }
 
 /* ---------- Linear Progress（平直 / 波浪） ---------- */

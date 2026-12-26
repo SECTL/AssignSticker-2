@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::UpdaterExt;
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -182,6 +183,16 @@ pub struct AppConfig {
     pub palette: String,
     /// 作业显示缩放（百分比）
     pub scale: u32,
+    /// 信息显示空间里四张卡片的顺序（存卡片 id）
+    pub info_order: Vec<String>,
+    /// 信息显示空间里当前高亮的卡片 id（同一时刻只有一张）
+    pub info_selected: String,
+    /// 每张信息卡片自己的设置：{ 卡片 id: { 设置项 id: 值 } }
+    pub info_options: serde_json::Value,
+    /// 更新通道：stable 正式版 / beta 测试版 / nightly
+    pub update_channel: String,
+    /// 上次检查更新的时间（本地时间 yyyy/mm/dd hh:mm）
+    pub last_update_check: String,
 }
 
 impl Default for AppConfig {
@@ -191,6 +202,11 @@ impl Default for AppConfig {
             auto_launch: false,
             palette: "purple".to_string(),
             scale: 100,
+            info_order: Vec::new(),
+            info_selected: String::new(),
+            info_options: serde_json::Value::Object(serde_json::Map::new()),
+            update_channel: "stable".to_string(),
+            last_update_check: String::new(),
         }
     }
 }
@@ -440,7 +456,126 @@ fn homework_delete(app: AppHandle, id: String) -> Result<usize, String> {
     Ok(delete_by_id(&dir, &id))
 }
 
-/// 数据目录的路径（设置页「本地存储」用得上）
+/// 更新通道对应的清单地址（latest.json）
+const MANIFEST_STABLE: &str =
+    "https://github.com/SECTL/AssignSticker-2/releases/latest/download/latest.json";
+const MANIFEST_BETA: &str =
+    "https://github.com/SECTL/AssignSticker-2/releases/download/beta/latest.json";
+const MANIFEST_NIGHTLY: &str =
+    "https://github.com/SECTL/AssignSticker-2/releases/download/nightly/latest.json";
+
+/// 按通道取清单地址
+fn manifest_url(channel: &str) -> &str {
+    match channel {
+        "beta" => MANIFEST_BETA,
+        "nightly" => MANIFEST_NIGHTLY,
+        _ => MANIFEST_STABLE,
+    }
+}
+
+/// 查到的更新信息
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    /// 新版本号
+    pub version: String,
+    /// 当前版本号
+    pub current_version: String,
+    /// 更新说明（release 的正文）
+    pub notes: Option<String>,
+    /// 发布时间
+    pub date: Option<String>,
+}
+
+/// 下载进度（发给前端）
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    /// "download" 下载中 / "install" 正在部署
+    pub phase: String,
+    /// 已下载字节
+    pub downloaded: u64,
+    /// 总字节（不知道时是 None）
+    pub total: Option<u64>,
+}
+
+/// 按通道检查有没有新版本
+#[tauri::command]
+async fn updater_check(app: AppHandle, channel: String) -> Result<Option<UpdateInfo>, String> {
+    let url = manifest_url(&channel);
+    let endpoint = url.parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![endpoint])
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|u| UpdateInfo {
+        version: u.version,
+        current_version: u.current_version,
+        notes: u.body,
+        date: u.date.map(|d| {
+            format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}",
+                d.year(),
+                u8::from(d.month()),
+                d.day(),
+                d.hour(),
+                d.minute()
+            )
+        }),
+    }))
+}
+
+/// 下载并安装更新，进度通过 updater://progress 事件报给前端
+#[tauri::command]
+async fn updater_install(app: AppHandle, channel: String) -> Result<(), String> {
+    let url = manifest_url(&channel);
+    let endpoint = url.parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![endpoint])
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?;
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        return Err("没有可安装的新版本".to_string());
+    };
+
+    let handle = app.clone();
+    let mut downloaded: u64 = 0;
+    let handle2 = app.clone();
+    update
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let _ = handle.emit(
+                    "updater://progress",
+                    UpdateProgress {
+                        phase: "download".to_string(),
+                        downloaded,
+                        total,
+                    },
+                );
+            },
+            move || {
+                let _ = handle2.emit(
+                    "updater://progress",
+                    UpdateProgress {
+                        phase: "install".to_string(),
+                        downloaded: 0,
+                        total: None,
+                    },
+                );
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 作业数据目录的路径（设置页「本地存储」用得上）
 #[tauri::command]
 fn data_dir_path(app: AppHandle) -> Result<String, String> {
     Ok(data_dir(&app)?.to_string_lossy().to_string())
@@ -543,8 +678,25 @@ mod tests {
     }
 
     #[test]
-    fn 标记删除后当天不显示_撤销后回来() {
-        let dir = test_dir("undo");
+    fn 配置里的卡片顺序能存能取() {
+        let cfg = AppConfig {
+            info_order: vec!["quote".to_string(), "weather".to_string()],
+            ..AppConfig::default()
+        };
+        let text = serde_json::to_string_pretty(&cfg).unwrap();
+        /* 字段名对前端是 camelCase */
+        assert!(text.contains("\"infoOrder\""), "字段名不对：{text}");
+        let back: AppConfig = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.info_order, cfg.info_order);
+
+        /* 老配置文件没有这个字段也能读 */
+        let old: AppConfig = serde_json::from_str("{\"version\":1,\"scale\":100}").unwrap();
+        assert!(old.info_order.is_empty());
+        assert_eq!(old.scale, 100);
+    }
+
+    #[test]
+    fn 标记删除后当天不显示_撤销后回来() {        let dir = test_dir("undo");
         save_record(&dir, rec("a1", "2026-12-26", "14:00:00", "要删的")).unwrap();
         save_record(&dir, rec("a2", "2026-12-26", "14:30:00", "另一条")).unwrap();
 
@@ -568,6 +720,8 @@ mod tests {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        /* 应用更新：检查新版本、下载并安装 */
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             /* 启动就把 data / homeworks / config.json 准备好 */
             if let Err(e) = ensure_layout(app.handle()) {
@@ -585,7 +739,9 @@ pub fn run() {
             homework_delete,
             data_dir_path,
             config_load,
-            config_save
+            config_save,
+            updater_check,
+            updater_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

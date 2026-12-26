@@ -708,12 +708,23 @@ export type MtrlLoadingIndicatorProps = {
 };
 
 /** 官方 LoadingIndicator */
-export function MtrlLoadingIndicator({ size, color, style, className }: MtrlLoadingIndicatorProps) {
+export function MtrlLoadingIndicator({
+  size,
+  color,
+  contained,
+  containerColor,
+  style,
+  className,
+}: MtrlLoadingIndicatorProps) {
   return (
     <MLoadingIndicator
+      /* size 是官方组件的属性：控制指示器本身的大小，
+         只改外框宽高的话里面的图形还是默认那么小 */
+      size={size}
+      contained={contained}
       style={{
-        ...(size ? { width: size, height: size } : null),
         ...(color ? { color } : null),
+        ...(containerColor ? { "--mtrl-sys-color-primary-container": containerColor } : null),
         ...style,
       }}
       className={className}

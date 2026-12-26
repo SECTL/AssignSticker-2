@@ -1,0 +1,125 @@
+name: Nightly
+
+# 推 main 就自动构建并发行（需求：一旦提交就自动启动构建，跑完自动发行到 releases）。
+# 产物挂在滚动 release「nightly」上，nightly 通道的清单地址因此固定：
+#   https://github.com/SECTL/AssignSticker-2/releases/download/nightly/latest.json
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * *" # UTC 18:00 ≈ 北京时间次日 2:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: 准备 nightly
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 算版本号
+        id: ver
+        run: |
+          # nightly 版本要「大于当前正式版」，客户端才会提示升级，
+          # 所以用下一个次版本号打头：0.1.0 → 0.2.0-nightly.20261226120000
+          NEXT=$(node -p "const p=require('./src-tauri/tauri.conf.json').version.split('.').map(Number); p[0]+'.'+(p[1]+1)+'.0'")
+          echo "version=$NEXT-nightly.$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+          echo "nightly 版本：$NEXT"
+
+      - name: 删掉上一次的滚动 release
+        # 保留产物会越攒越多，直接重建；地址不变，清单照样指向它
+        run: |
+          gh release delete nightly --yes --cleanup-tag 2>/dev/null || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: windows-latest
+            args: ""
+          - name: Windows arm64
+            platform: windows-11-arm
+            args: ""
+          - name: macOS Apple Silicon
+            platform: macos-latest
+            args: "--target aarch64-apple-darwin"
+          - name: macOS Intel
+            platform: macos-latest
+            args: "--target x86_64-apple-darwin"
+          - name: Linux x64
+            platform: ubuntu-22.04
+            args: ""
+          - name: Linux arm64
+            platform: ubuntu-22.04-arm
+            args: ""
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 装 Linux 依赖
+        if: matrix.platform == 'ubuntu-22.04' || matrix.platform == 'ubuntu-22.04-arm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - name: 准备 Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: 准备 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.args != '' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust 缓存
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: 装前端依赖
+        run: npm ci
+
+      - name: 写入 nightly 版本号
+        run: npm run tauri version ${{ needs.prepare.outputs.version }}
+
+      - name: 读 CHANGELOG 当发布说明
+        id: changelog
+        run: |
+          {
+            echo "body<<CHANGELOG_EOF"
+            cat CHANGELOG.md
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 打包并发行到滚动 release「nightly」
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: nightly
+          releaseName: nightly ${{ needs.prepare.outputs.version }}
+          releaseBody: ${{ steps.changelog.outputs.body }}
+          # 标成预发布，正式通道的 releases/latest 就不会选它
+          prerelease: true
+          releaseDraft: false
+          args: ${{ matrix.args }}

@@ -60,6 +60,7 @@ const ITEMS: SettingItem[] = [
     /* 窗口隐藏只在 Windows 上做得到，macOS / Linux 上置灰 */
     platforms: ["windows"],
   },
+  
 ];
 
 export function GeneralSettings({ width = CONTENT_W }: GeneralSettingsProps) {

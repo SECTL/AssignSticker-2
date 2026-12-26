@@ -96,6 +96,12 @@ type AppConfig = {
   autoLaunch: boolean;
   palette: string;
   scale: number;
+  /** 信息显示空间里四张卡片的顺序 */
+  infoOrder: string[];
+  /** 信息显示空间里当前高亮的卡片 id */
+  infoSelected: string;
+  /** 每张信息卡片自己的设置值 */
+  infoOptions: Record<string, Record<string, string>>;
 };
 
 /** 底部提示条：删除作业后 3 秒内可以撤销 */
@@ -142,6 +148,9 @@ function App() {
     autoLaunch: false,
     palette: "purple",
     scale: 100,
+    infoOrder: [],
+    infoSelected: "",
+    infoOptions: {},
   });
   /** 正在编辑的作业 id；null 表示新建 */
   const [editingId, setEditingId] = useState<string | null>(null);

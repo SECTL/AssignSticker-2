@@ -16,6 +16,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, ConnectRunView, useMd3e, type ConnectItem } from "../../../component";
 import { GeneralSettings } from "./generalsettings";
 import { PrivacySettings } from "./privacysettings";
+import { PluginSettings } from "./pluginsettings";
+import { InfoSpaceSettings } from "./infospacesettings";
+import { UpdateSettings } from "./updatesettings";
 import "./settingsmainscreen.css";
 
 /** 导航栏宽度 */
@@ -33,14 +36,18 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "general", label: "通用设置", icon: "tune" },
       { id: "privacy", label: "隐私", icon: "shield" },
+      
     ],
   },
   {
     title: "自定义",
     items: [
+      { id: "subanditem", label: "学科和作业模版", icon: "brush" },
       { id: "plugins", label: "插件", icon: "extension" },
       { id: "theme", label: "主题", icon: "palette" },
       { id: "appearance", label: "自定义外观", icon: "brush" },
+      { id: "infospace", label: "信息显示空间", icon: "space_dashboard" },
+      
     ],
   },
   {
@@ -54,6 +61,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "应用",
     items: [
+      { id: "update", label: "更新", icon: "system_update_alt" },
       { id: "about", label: "关于本软件", icon: "info" },
     ],
   },
@@ -205,6 +213,9 @@ export function SettingsMainScreen({ onBack }: SettingsMainScreenProps) {
               /* 各分区自己的内容；没写的分区先显示占位 */
               if (section === "general") return <GeneralSettings width={contentW || undefined} />;
               if (section === "privacy") return <PrivacySettings width={contentW || undefined} />;
+              if (section === "plugins") return <PluginSettings width={contentW || undefined} />;
+              if (section === "infospace") return <InfoSpaceSettings width={contentW || undefined} />;
+              if (section === "update") return <UpdateSettings width={contentW || undefined} />;
               return <div className="settings-content-empty">该设置项待补充</div>;
             })()}
           </section>

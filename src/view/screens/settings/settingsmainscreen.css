@@ -118,6 +118,197 @@
   width: 100%;
 }
 
+/* ---------- 插件设置 ---------- */
+.plugin-settings {
+  width: 100%;
+}
+
+/* 标签行与下面的列表之间留点空 */
+.plugin-tabs {
+  margin-bottom: 16px;
+}
+
+/* 没有插件时的提示 */
+.plugin-empty {
+  margin: 20px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--md3e-on-surface-variant, #49454f);
+}
+
+/* ---------- 信息显示空间 ---------- */
+
+.info-space-settings {
+  width: 100%;
+}
+
+/* 顶部说明：这片区域在主界面右上角 */
+.info-space-hint {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+/* 四张卡片横向排成一行：四栏网格，每张正好占一栏 */
+.info-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+/* 单张信息卡片 */
+.info-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--mtrl-sys-color-surface-container-low, #f7f2fa);
+  box-sizing: border-box;
+  /* 整块都是拖动把手 */
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms;
+}
+
+/* 正在被拖的卡片：抬起来一点，并且不参与命中测试
+   （不命中才能用 elementFromPoint 找到它下面那张卡） */
+.info-card[data-dragging="true"] {
+  cursor: grabbing;
+  pointer-events: none;
+  transform: scale(1.04);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  z-index: 2;
+}
+
+/* 高亮的那一张：任何时候最多只有一张是这个样子 */
+.info-card[data-selected="true"] {
+  background: var(--mtrl-sys-color-secondary-container, #e8def8);
+  outline: 2px solid var(--mtrl-sys-color-primary, #6750a4);
+  outline-offset: -2px;
+}
+
+/* ---------- 当前高亮卡片的设置区 ---------- */
+
+.info-settings {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--mtrl-sys-color-outline-variant, #cac4d0);
+}
+
+/* 设置区标题：图标 + 卡片名 */
+.info-settings-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+/* 日期那一项：日期 + 「更改」按钮 */
+.info-date {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.info-date-value {
+  font-size: 14px;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+/* 展开的日历 */
+.info-date-picker {
+  margin-top: 10px;
+}
+
+/* ---------- 天气简报预览 ---------- */
+
+.weather-preview {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--mtrl-sys-color-surface-container-low, #f7f2fa);
+}
+
+.weather-preview-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.weather-preview-temp {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+.weather-preview-text {
+  font-size: 14px;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+.weather-preview-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+.weather-preview-error {
+  font-size: 13px;
+  color: var(--mtrl-sys-color-error, #b3261e);
+}
+
+/* 底部：时间 + 刷新 */
+.weather-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.weather-preview-time {
+  font-size: 11px;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+/* 卡片左上角的图标 */
+.info-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 卡片标题 */
+.info-card-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+/* 卡片说明 */
+.info-card-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+  overflow: hidden;
+}
+
+/* 开关靠卡片底部 */
+.info-card-switch {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
 /* 说明文字：保留原文换行 */
 .privacy-text {
   margin: 0 0 20px;
@@ -136,4 +327,154 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* ---------- 城市搜索对话框 ---------- */
+
+/* 搜索框 */
+.city-search {
+  margin-bottom: 12px;
+}
+
+/* 搜索中的提示 / 没找到 */
+.city-search-tip {
+  font-size: 13px;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+  padding: 8px 0;
+}
+
+/* 城市那一行右边的当前值 + 箭头 */
+.info-city {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+.info-city-value {
+  font-size: 13px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 搜索失败的原因 */
+.city-search-error {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mtrl-sys-color-error, #b3261e);
+  padding: 8px 0;
+}
+
+/* ---------- 更新 ---------- */
+
+.update-settings {
+  width: 100%;
+}
+
+/* 状态区：图标 + 文字（+ 百分比） */
+.update-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 96px;
+}
+
+.update-status-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 状态标题 */
+.update-status-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+/* 状态说明 */
+.update-status-sub {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+/* 右上角的下载百分比 */
+.update-percent {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--mtrl-sys-color-primary, #6750a4);
+  align-self: flex-start;
+  padding-top: 8px;
+}
+
+/* 进度条 */
+.update-progress {
+  margin-top: 8px;
+}
+
+/* 出错提示 */
+.update-error {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mtrl-sys-color-error, #b3261e);
+}
+
+/* 操作按钮 */
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* 更新日志标题 */
+.update-changelog-title {
+  margin: 20px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+/* 更新日志的圆角框 */
+.update-changelog {
+  border-radius: 28px;
+  background: var(--mtrl-sys-color-surface-container-high, #ece6f0);
+  padding: 20px 24px;
+  max-height: 400px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+/* 日志正文 */
+.update-changelog-text {
+  margin: 0;
+  font-family: var(--mtrl-sys-color-on-surface, #1d1b20);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--mtrl-sys-color-on-surface, #1d1b20);
+}
+
+/* 还没有日志 */
+.update-changelog-empty {
+  font-size: 13px;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+/* 更新设置里的说明 */
+.update-settings-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mtrl-sys-color-on-surface-variant, #49454f);
+}
+
+/* 历史日志对话框里的内容 */
+.update-log {
+  max-height: 60vh;
+  overflow-y: auto;
 }

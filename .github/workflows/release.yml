@@ -1,0 +1,117 @@
+name: Release
+
+# 正式版：v0.2.0         → 正式通道（releases/latest 自动排除预发布）
+# 测试版：v0.2.0-beta.1  → 测试通道（清单复制到滚动 release「beta」）
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-[0-9A-Za-z.-]+"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            platform: windows-latest
+            args: ""
+          - name: Windows arm64
+            platform: windows-11-arm
+            args: ""
+          - name: macOS Apple Silicon
+            platform: macos-latest
+            args: "--target aarch64-apple-darwin"
+          - name: macOS Intel
+            platform: macos-latest
+            args: "--target x86_64-apple-darwin"
+          - name: Linux x64
+            platform: ubuntu-22.04
+            args: ""
+          - name: Linux arm64
+            platform: ubuntu-22.04-arm
+            args: ""
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 装 Linux 依赖
+        if: matrix.platform == 'ubuntu-22.04' || matrix.platform == 'ubuntu-22.04-arm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - name: 准备 Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: 准备 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.args != '' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust 缓存
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: 装前端依赖
+        run: npm ci
+
+      - name: 读 CHANGELOG 当发布说明
+        id: changelog
+        run: |
+          {
+            echo "body<<CHANGELOG_EOF"
+            cat CHANGELOG.md
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 打包并发行
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 更新包签名用的私钥（对应 tauri.conf.json 里的 pubkey）
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: assignlite ${{ github.ref_name }}
+          releaseBody: ${{ steps.changelog.outputs.body }}
+          # 带 - 的 tag（beta/rc）自动标成预发布，
+          # GitHub 的 releases/latest 会跳过它，正式通道因此天然干净
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          releaseDraft: false
+          args: ${{ matrix.args }}
+
+  # 测试通道：把这次的清单复制到滚动 release「beta」，
+  # 测试通道的清单地址因此永远是固定的一个。
+  publish-beta-manifest:
+    name: 更新测试通道清单
+    needs: build
+    if: contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取这次的 latest.json
+        run: gh release download ${{ github.ref_name }} --pattern latest.json --dir /tmp/beta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 覆盖滚动 release「beta」
+        run: |
+          gh release view beta >/dev/null 2>&1 \
+            || gh release create beta --title "beta 通道（滚动）" --prerelease --notes "每次 beta 发布后覆盖"
+          gh release upload beta /tmp/beta/latest.json --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
