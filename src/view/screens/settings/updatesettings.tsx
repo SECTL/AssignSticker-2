@@ -265,7 +265,7 @@ export function UpdateSettings({ width = CONTENT_W }: UpdateSettingsProps) {
       case "installing":
         return "正在部署更新";
       case "restart":
-        return "请重启 assignlite";
+        return "请重启 AssignSticker";
       default:
         return "你用的是最新版本！";
     }

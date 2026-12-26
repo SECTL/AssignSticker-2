@@ -98,7 +98,8 @@ jobs:
         run: npm ci
 
       - name: 写入 nightly 版本号
-        run: npm run tauri version ${{ needs.prepare.outputs.version }}
+        # Tauri CLI v2 没有 version 子命令，用脚本改 tauri.conf.json 与 Cargo.toml
+        run: node .github/scripts/set-version.mjs ${{ needs.prepare.outputs.version }}
 
       - name: 读 CHANGELOG 当发布说明
         id: changelog
